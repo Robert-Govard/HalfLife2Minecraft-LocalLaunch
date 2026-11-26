@@ -4,10 +4,13 @@ import dev.hl2craft.HL2Craft;
 import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -18,33 +21,26 @@ public final class HL2SetupManager {
 	private static Path cachedHL2Dir = null;
 
 	public static Path findHL2Dir() {
-		if (cachedHL2Dir != null && Files.exists(cachedHL2Dir.resolve("hl2.exe"))) {
+		if (cachedHL2Dir != null) {
+			if (Files.isRegularFile(cachedHL2Dir.resolve("hl2.exe"))) return cachedHL2Dir;
+			cachedHL2Dir = null;
+		}
+
+		// A launcher override belongs to this session only.
+		String override = System.getProperty("hl2.path");
+		if (override != null && !override.isBlank()) {
+			try {
+				cachedHL2Dir = gameDirectory(override);
+			} catch (InvalidPathException ignored) {}
 			return cachedHL2Dir;
 		}
 
-		// 1. Saved path from config
 		try {
-			if (Files.exists(CONFIG_PATH)) {
-				String line = Files.readString(CONFIG_PATH).trim();
-				if (!line.isEmpty()) {
-					Path p = Path.of(line);
-					if (Files.exists(p.resolve("hl2.exe"))) {
-						cachedHL2Dir = p;
-						return p;
-					}
-				}
+			if (Files.isRegularFile(CONFIG_PATH)) {
+				cachedHL2Dir = gameDirectory(Files.readString(CONFIG_PATH));
+				if (cachedHL2Dir != null) return cachedHL2Dir;
 			}
 		} catch (Exception ignored) {}
-
-		// 2. System property
-		String sysProp = System.getProperty("hl2.path");
-		if (sysProp != null && !sysProp.isBlank()) {
-			Path p = Path.of(sysProp.trim());
-			if (Files.exists(p.resolve("hl2.exe"))) {
-				setHL2Dir(p);
-				return p;
-			}
-		}
 
 		// 3. Scan Steam libraries
 		List<Path> steamRoots = new ArrayList<>();
@@ -81,7 +77,7 @@ public final class HL2SetupManager {
 
 			// Direct check
 			Path directHl2 = root.resolve("steamapps/common/Half-Life 2");
-			if (Files.exists(directHl2.resolve("hl2.exe"))) {
+			if (Files.isRegularFile(directHl2.resolve("hl2.exe"))) {
 				setHL2Dir(directHl2);
 				return directHl2;
 			}
@@ -96,7 +92,7 @@ public final class HL2SetupManager {
 						if (m.find()) {
 							String libPathStr = m.group(1).replace("\\\\", "\\");
 							Path libHl2 = Path.of(libPathStr, "steamapps", "common", "Half-Life 2");
-							if (Files.exists(libHl2.resolve("hl2.exe"))) {
+							if (Files.isRegularFile(libHl2.resolve("hl2.exe"))) {
 								setHL2Dir(libHl2);
 								return libHl2;
 							}
@@ -109,6 +105,15 @@ public final class HL2SetupManager {
 		return null;
 	}
 
+	private static Path gameDirectory(String value) {
+		if (value.isBlank()) return null;
+		Path path = Path.of(value.strip()).toAbsolutePath().normalize();
+		if (Files.isRegularFile(path) && path.getFileName().toString().equalsIgnoreCase("hl2.exe")) {
+			return path.getParent();
+		}
+		return Files.isRegularFile(path.resolve("hl2.exe")) ? path : null;
+	}
+
 	public static void setHL2Dir(Path dir) {
 		cachedHL2Dir = dir;
 		try {
@@ -118,7 +123,7 @@ public final class HL2SetupManager {
 
 	public static boolean isReShadeInstalled(Path hl2Dir) {
 		if (hl2Dir == null) return false;
-		return Files.exists(hl2Dir.resolve("bin/d3d9.dll")) || Files.exists(hl2Dir.resolve("d3d9.dll"));
+		return Files.isRegularFile(hl2Dir.resolve("bin/d3d9.dll")) || Files.isRegularFile(hl2Dir.resolve("d3d9.dll"));
 	}
 
 	public static byte[] getEmbeddedAddonBytes() {
@@ -135,20 +140,11 @@ public final class HL2SetupManager {
 		return null;
 	}
 
-	public static boolean isAddonUpToDate(Path hl2Dir) {
-		if (hl2Dir == null) return false;
-		byte[] addon = getEmbeddedAddonBytes();
-		if (addon == null) return true;
-
-		Path target = hl2Dir.resolve("bin/HL2Minecraft.addon32");
-		if (!Files.exists(target)) target = hl2Dir.resolve("HL2Minecraft.addon32");
-		if (!Files.exists(target)) return false;
-
-		try {
-			return Files.size(target) == addon.length;
-		} catch (Exception e) {
-			return false;
-		}
+	private static void installFile(Path target, byte[] bytes) throws java.io.IOException {
+		if (Files.isRegularFile(target) && Files.size(target) == bytes.length
+				&& Arrays.equals(Files.readAllBytes(target), bytes)) return;
+		Files.createDirectories(target.getParent());
+		Files.write(target, bytes);
 	}
 
 	public static boolean installOrUpdateAddon(Path hl2Dir) {
@@ -157,18 +153,13 @@ public final class HL2SetupManager {
 		if (addon == null) return false;
 
 		try {
-			Path target1 = hl2Dir.resolve("bin/HL2Minecraft.addon32");
-			Path target2 = hl2Dir.resolve("HL2Minecraft.addon32");
-			Files.createDirectories(target1.getParent());
-			Files.write(target1, addon, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
-			Files.write(target2, addon, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
-			HL2Craft.LOG.info("HL2Craft: Installed/Updated HL2Minecraft.addon32 in {}", hl2Dir);
-
 			byte[] shader = getEmbeddedShaderBytes();
-			if (shader != null) {
-				Path shaderTarget = hl2Dir.resolve("bin/reshade-shaders/Shaders/HL2Minecraft.fx");
-				Files.createDirectories(shaderTarget.getParent());
-				Files.write(shaderTarget, shader, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
+			if (shader == null) return false;
+			for (Path dir : List.of(hl2Dir, hl2Dir.resolve("bin"))) {
+				if (Files.isRegularFile(dir.resolve("d3d9.dll"))) {
+					installFile(dir.resolve("HL2Minecraft.addon32"), addon);
+					installFile(dir.resolve("reshade-shaders/Shaders/HL2Minecraft.fx"), shader);
+				}
 			}
 
 			// Ensure ReShade.ini does not disable addon
@@ -200,37 +191,21 @@ public final class HL2SetupManager {
 		}
 	}
 
-	public static boolean isHL2Running() {
+	private static boolean launchHL2(Path hl2Dir) {
+		Path exe = hl2Dir.resolve("hl2.exe").toAbsolutePath().normalize();
 		try {
-			return ProcessHandle.allProcesses().anyMatch(p -> {
-				String cmd = p.info().command().orElse("").toLowerCase();
-				return cmd.endsWith("hl2.exe");
-			});
-		} catch (Exception e) {
-			return false;
-		}
-	}
-
-	public static void launchHL2(Path hl2Dir) {
-		if (isHL2Running()) return;
-
-		try {
-			HL2Craft.LOG.info("HL2Craft: Launching Half-Life 2 via Steam protocol...");
-			new ProcessBuilder("cmd", "/c", "start", "steam://rungameid/220").start();
-		} catch (Exception e) {
-			HL2Craft.LOG.warn("Steam URL launch failed, launching hl2.exe directly...");
-			if (hl2Dir != null) {
-				Path exe = hl2Dir.resolve("hl2.exe");
-				if (Files.exists(exe)) {
-					try {
-						new ProcessBuilder(exe.toString(), "-game", "hl2", "-windowed", "-noborder")
-							.directory(hl2Dir.toFile())
-							.start();
-					} catch (Exception ex) {
-						HL2Craft.LOG.error("Direct hl2.exe launch failed: {}", ex.getMessage());
-					}
-				}
+			try (var processes = ProcessHandle.allProcesses()) {
+				if (processes.anyMatch(p -> p.info().command().map(Path::of)
+						.filter(exe::equals).isPresent())) return true;
 			}
+			HL2Craft.LOG.info("HL2Craft: Launching {}", exe);
+			new ProcessBuilder(exe.toString(), "-game", "hl2", "-windowed", "-noborder")
+				.directory(exe.getParent().toFile())
+				.start();
+			return true;
+		} catch (Exception e) {
+			HL2Craft.LOG.error("HL2Craft: Failed to start {}", exe, e);
+			return false;
 		}
 	}
 
@@ -242,13 +217,13 @@ public final class HL2SetupManager {
 
 	public static Path browseForHL2Folder() {
 		try {
-			String script = "Add-Type -AssemblyName System.Windows.Forms; $f = New-Object System.Windows.Forms.FolderBrowserDialog; $f.Description = 'Выберите папку Half-Life 2'; if ($f.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $f.SelectedPath }";
-			Process proc = new ProcessBuilder("powershell", "-NoProfile", "-Command", script).start();
-			try (BufferedReader reader = new BufferedReader(new InputStreamReader(proc.getInputStream()))) {
+			String script = "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); Add-Type -AssemblyName System.Windows.Forms; $f = New-Object System.Windows.Forms.FolderBrowserDialog; $f.Description = 'Выберите папку Half-Life 2'; if ($f.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $f.SelectedPath }";
+			Process proc = new ProcessBuilder("powershell", "-NoProfile", "-STA", "-Command", script).start();
+			try (BufferedReader reader = new BufferedReader(new InputStreamReader(proc.getInputStream(), StandardCharsets.UTF_8))) {
 				String line = reader.readLine();
 				if (line != null && !line.isBlank()) {
-					Path selected = Path.of(line.trim());
-					if (Files.exists(selected.resolve("hl2.exe"))) {
+					Path selected = gameDirectory(line);
+					if (selected != null) {
 						setHL2Dir(selected);
 						return selected;
 					}
@@ -260,16 +235,17 @@ public final class HL2SetupManager {
 
 	public static void checkAndProceed(Minecraft minecraft, Runnable onComplete) {
 		Path hl2Dir = findHL2Dir();
-		boolean reshade = isReShadeInstalled(hl2Dir);
-
-		if (hl2Dir == null || !reshade) {
-			minecraft.gui.setScreen(new HL2SetupScreen(minecraft, onComplete));
-		} else {
-			installOrUpdateAddon(hl2Dir);
-			if (!isHL2Running()) {
-				launchHL2(hl2Dir);
+		String error = null;
+		if (isReShadeInstalled(hl2Dir)) {
+			if (!installOrUpdateAddon(hl2Dir)) {
+				error = "Ошибка установки аддона. Проверьте права записи и latest.log.";
+			} else if (!launchHL2(hl2Dir)) {
+				error = "Не удалось запустить hl2.exe. Подробности в latest.log.";
+			} else {
+				onComplete.run();
+				return;
 			}
-			onComplete.run();
 		}
+		minecraft.gui.setScreen(new HL2SetupScreen(minecraft, onComplete, hl2Dir, error));
 	}
 }

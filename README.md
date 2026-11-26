@@ -9,6 +9,8 @@
 
 </div>
 
+This edition launches the selected Windows copy of Half-Life 2 directly and installs the shader beside ReShade. It is based on [HalfLife2Minecraft by ShadowBlade83](https://github.com/ShadowBlade83/HalfLife2Minecraft).
+
 <details>
 <summary><b>🇷🇺 Нажмите здесь, чтобы открыть описание на русском языке / Click to expand Russian version</b></summary>
 
@@ -19,7 +21,7 @@
 ### 🚀 Быстрая установка
 1. **Установите Minecraft 26.3 с Fabric Loader:**
    - Установите **Fabric Loader** (`0.19.5+`) и **Fabric API** для версии Minecraft `26.3` (например, через PrismLauncher).
-   - Скачайте **`hl2craft-1.0.0.jar`** из раздела **[Releases](../../releases)** и поместите его в папку `mods` вашего инстанса Minecraft.
+   - Скачайте [готовый JAR](dist/hl2craft-1.7.5+local-launch.1.jar) и поместите его в папку `mods` вашего инстанса Minecraft.
 2. **Установите ReShade (с поддержкой Add-on) в Half-Life 2:**
    - Скачайте **ReShade 6.x with full add-on support** с официального сайта [reshade.me](https://reshade.me/#download).
    - В установщике ReShade выберите исполняемый файл `hl2.exe` в папке вашей игры Half-Life 2 (`Steam\steamapps\common\Half-Life 2\hl2.exe`).
@@ -57,14 +59,14 @@
 
 1. **Install Minecraft 26.3 with Fabric Loader:**
    - Install **Fabric Loader** (`0.19.5+`) and **Fabric API** for Minecraft `26.3` (e.g., via PrismLauncher).
-   - Download **`hl2craft-1.0.0.jar`** from the **[Releases](../../releases)** page and place it into your Minecraft instance's `mods` folder.
+   - Download [the built JAR](dist/hl2craft-1.7.5+local-launch.1.jar) and place it into your Minecraft instance's `mods` folder.
 2. **Install ReShade (with Add-on Support) into Half-Life 2:**
    - Download **ReShade 6.x with full add-on support** from [reshade.me](https://reshade.me/#download).
    - Point the ReShade installer to `hl2.exe` in your Half-Life 2 directory (`Steam\steamapps\common\Half-Life 2\hl2.exe`).
    - Select **DirectX 9** and finish the installation.
 3. **Launch Minecraft:**
    - On startup, the mod **automatically** locates your Half-Life 2 installation, extracts and installs the bundled `HL2Minecraft.addon32` ReShade add-on, and launches Half-Life 2 for you.
-   - If Half-Life 2 is installed in a custom directory, an in-game setup screen will prompt you to select the folder with one click.
+   - For a standalone 32-bit Windows install, select the folder containing the working `hl2.exe`. The mod starts that executable directly. To choose between multiple copies, put the full game directory on one line in `hl2craft_path.txt` in your Minecraft instance directory (next to `mods`) before launching Minecraft.
 4. **Play inside the Half-Life 2 Window!**
    - Start a new game or load any map in Half-Life 2 — the Minecraft world and HUD will automatically synchronize with your position.
 

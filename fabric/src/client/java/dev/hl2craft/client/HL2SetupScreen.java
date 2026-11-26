@@ -11,10 +11,15 @@ public class HL2SetupScreen extends Screen {
 	private final Minecraft minecraft;
 	private final Runnable onProceed;
 
-	public HL2SetupScreen(Minecraft minecraft, Runnable onProceed) {
+	private Path hl2Dir;
+	private String error;
+
+	public HL2SetupScreen(Minecraft minecraft, Runnable onProceed, Path hl2Dir, String error) {
 		super(Component.literal("HL2Craft: Настройка"));
 		this.minecraft = minecraft;
 		this.onProceed = onProceed;
+		this.hl2Dir = hl2Dir;
+		this.error = error;
 	}
 
 	@Override
@@ -38,23 +43,15 @@ public class HL2SetupScreen extends Screen {
 			Button.builder(Component.literal("Указать папку Half-Life 2 вручную"), b -> {
 				Path selected = HL2SetupManager.browseForHL2Folder();
 				if (selected != null) {
-					this.rebuildWidgets();
+					hl2Dir = selected;
+					error = null;
 				}
 			}).bounds(cx - 160, startY + 50, 320, 20).build()
 		);
 
 		this.addRenderableWidget(
 			Button.builder(Component.literal("Повторить проверку и запустить"), b -> {
-				Path hl2 = HL2SetupManager.findHL2Dir();
-				if (hl2 != null && HL2SetupManager.isReShadeInstalled(hl2)) {
-					HL2SetupManager.installOrUpdateAddon(hl2);
-					if (!HL2SetupManager.isHL2Running()) {
-						HL2SetupManager.launchHL2(hl2);
-					}
-					onProceed.run();
-				} else {
-					this.rebuildWidgets();
-				}
+				HL2SetupManager.checkAndProceed(minecraft, onProceed);
 			}).bounds(cx - 160, startY + 80, 320, 20).build()
 		);
 
@@ -78,7 +75,6 @@ public class HL2SetupScreen extends Screen {
 		extractor.centeredText(this.font, "§6§lHL2Craft: Настройка интеграции Half-Life 2", cx, 20, 0xFFFFFF);
 		extractor.centeredText(this.font, "§7Для игры в Half-Life 2 внутри Minecraft требуется ReShade 6.x с поддержкой Add-on", cx, 36, 0xAAAAAA);
 
-		Path hl2Dir = HL2SetupManager.findHL2Dir();
 		boolean reshade = HL2SetupManager.isReShadeInstalled(hl2Dir);
 
 		String hl2Status = (hl2Dir != null)
@@ -91,7 +87,7 @@ public class HL2SetupScreen extends Screen {
 			: "§e[-] ReShade НЕ найден! Скачайте ReShade с поддержкой Add-on.";
 		extractor.centeredText(this.font, reshadeStatus, cx, 74, 0xFFFFFF);
 
-		extractor.centeredText(this.font, "§8При установке ReShade выберите hl2.exe, DirectX 9 и 'with full add-on support'.", cx, 92, 0x888888);
+		extractor.centeredText(this.font, error != null ? "§c" + error : "§8При установке ReShade выберите hl2.exe, DirectX 9 и 'with full add-on support'.", cx, 92, 0x888888);
 	}
 
 	@Override
